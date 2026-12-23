@@ -173,9 +173,9 @@ details[open] summary::after { content: "–"; }
       <label><input type="radio" name="mode" value="croquis">Croquis</label>
     </div>
     <label class="champ" id="c-couleurs"><span>Nombre de couleurs <output id="v-couleurs"></output></span>
-      <input type="range" id="couleurs" min="3" max="16"></label>
-    <label class="champ" id="c-detail"><span>Détail</span>
-      <input type="range" id="detail" min="15" max="300" step="5"><span class="bouts"><span>Grandes formes</span><span>Petites formes</span></span></label>
+      <input type="range" id="couleurs" min="0"></label>
+    <label class="champ" id="c-detail"><span>Détail <output id="v-detail"></output></span>
+      <input type="range" id="detail" min="0"><span class="bouts"><span>Grandes formes</span><span>Petites formes</span></span></label>
     <label class="champ" id="c-traits"><span>Nombre de touches <output id="v-traits"></output></span>
       <input type="range" id="traits" min="15" max="500" step="5"></label>
     <fieldset class="champ" id="c-part"><legend>Répartition des touches</legend>
@@ -970,8 +970,8 @@ function moteur(port) {
   // 1. La photo devient K couleurs à plat, en zones simplifiées en polygones. Aucune idée de pinceau ici.
   // 2. L'ordre des couleurs est celui qui réduit l'erreur le plus vite ; chaque couleur ne sert qu'une fois. Une couche
   //    peut déborder sur ce qui sera repeint plus tard, jamais sur ce qui est fini.
-  // 3. Chaque zone reçoit une direction et se remplit d'un trait ou d'un zigzag, puis de traits plus fins dans les coins.
-  const SUIVRE = 4, TEINTE = 1.8, dist2 = (a, b) => (a[0] - b[0]) ** 2 + TEINTE * ((a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
+  // 3. Chaque zone devient un trait ou un zigzag, qui a sa propre forme : il s'approche de la zone sans la recopier.
+  const SUIVRE = 4, PASSE = 0.01, TEINTE = 1.8, dist2 = (a, b) => (a[0] - b[0]) ** 2 + TEINTE * ((a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
 
   // Distance de chaque point au bord de sa zone ; le bord de la toile n'en est pas un
   function profondeur(m, w, h) {
@@ -1009,13 +1009,15 @@ function moteur(port) {
   }
 
   // Couleurs et zones, estimées ensemble : chaque point prend la couleur la plus proche, avec l'avis de ses voisins
-  function decouper(cible, dedans, poids, w, h, K, amin) {
+  async function decouper(cible, dedans, poids, w, h, K, amin, ech, avancer) {
     const N = w * h, te = 1.35, ids = [], p = [];
     for (let i = 0; i < N; i += 5) { ids.push(i); p.push(poids[i]); }
     let pal = regrouper(cible.map((v, i) => (i % 3 ? v * te : v)), ids, p, K, 20).map((c) => [c[0], c[1] / te, c[2] / te]);
     let lab = new Uint8Array(N);
-    const petit = Math.min(w, h), r = Math.max(1, Math.round(0.006 * petit));
-    for (let t = 0; t < 6; t++) {
+    const petit = Math.min(w, h), r = Math.max(1, Math.round(0.006 * ech * petit));
+    const tours = K > 20 ? 4 : 6;
+    for (let t = 0; t < tours; t++) {
+      if (!await avancer(0.05 + 0.3 * t / tours)) return null;
       const best = new Float32Array(N).fill(Infinity), neuf = new Uint8Array(N);
       for (let c = 0; c < pal.length; c++) {
         const V = t ? flou(Float32Array.from(lab, (v) => (v === c ? 1 : 0)), w, h, r, 2) : null;
@@ -1054,7 +1056,7 @@ function moteur(port) {
     }
     // Contours lissés : chaque point suit la majorité autour de lui, plus largement dans le fond
     for (const [r, qui] of [[0.006, 0], [0.012, 1]]) {
-      const best = new Float32Array(N), neuf = Uint8Array.from(lab), n = Math.max(1, Math.round(r * petit));
+      const best = new Float32Array(N), neuf = Uint8Array.from(lab), n = Math.max(1, Math.round(r * ech * petit));
       for (let c = 0; c < pal.length; c++) {
         const V = flou(Float32Array.from(lab, (v) => (v === c ? 1 : 0)), w, h, n);
         for (let i = 0; i < N; i++) if (V[i] > best[i]) { best[i] = V[i]; neuf[i] = c; }
@@ -1076,14 +1078,29 @@ function moteur(port) {
 
   // L'ordre qui fait baisser l'erreur le plus vite. Après une série S de couleurs, chaque point montre la plus proche de
   // celles déjà posées : l'erreur ne dépend que de S, et le meilleur ordre se trouve en essayant toutes les séries.
-  function ordonner(pal, lab, poids) {
+  function ordonner(pal, lab, poids, dedans) {
     const K = pal.length, P = new Float64Array(K), D = pal.map((a) => pal.map((b) => dist2(a, b)));
-    for (let i = 0; i < lab.length; i++) P[lab[i]] += poids[i];
+    const S0 = new Float64Array(K), S1 = new Float64Array(K);
+    for (let i = 0; i < lab.length; i++) { P[lab[i]] += poids[i]; (dedans[i] > 0.5 ? S1 : S0)[lab[i]]++; }
+    // Le fond d'abord, le sujet par-dessus : ses traits gardent leur contour
+    let sujets = 0;
+    for (let c = 0; c < K; c++) if (S1[c] > S0[c]) sujets |= 1 << c;
     const err = (S) => { let e = 0; for (let j = 0; j < K; j++) { let m = Infinity; for (let c = 0; c < K; c++) if (S >> c & 1 && D[c][j] < m) m = D[c][j]; e += P[j] * m; } return e; };
+    // Au-delà, essayer toutes les suites serait trop long : à chaque fois, la couleur qui réduit le plus l'erreur
+    if (K > 13) {
+      const L = [], m = new Float64Array(K).fill(Infinity), nf = pal.filter((_, c) => S1[c] <= S0[c]).length;
+      while (L.length < K) {
+        let b = -1, e = Infinity;
+        for (let c = 0; c < K; c++) if (!L.includes(c) && (S1[c] <= S0[c] || L.length >= nf)) { let s = 0; for (let j = 0; j < K; j++) s += P[j] * Math.min(m[j], D[c][j]); if (s < e) { e = s; b = c; } }
+        L.push(b);
+        for (let j = 0; j < K; j++) m[j] = Math.min(m[j], D[b][j]);
+      }
+      return L;
+    }
     const cout = new Float64Array(1 << K).fill(Infinity), de = new Int8Array(1 << K);
     cout[0] = 0;
     for (let S = 0; S < 1 << K; S++) for (let c = 0; c < K; c++) {
-      if (S >> c & 1) continue;
+      if (S >> c & 1 || (S & sujets && !(sujets >> c & 1))) continue;
       const T = S | 1 << c;
       T in err || (err[T] = err(T));
       if (cout[S] + err[T] < cout[T]) { cout[T] = cout[S] + err[T]; de[T] = c; }
@@ -1094,7 +1111,7 @@ function moteur(port) {
   }
 
   // Ce que chaque couleur couvre : sa zone, plus les zones à venir dont elle est la meilleure approximation du moment
-  function couches(lab, pal, ordre, w, h, amin) {
+  function couches(lab, pal, ordre, w, h, amin, ech) {
     const N = w * h, K = pal.length, petit = Math.min(w, h), rang = new Uint8Array(K), vu = [], L = [];
     ordre.forEach((c, r) => (rang[c] = r));
     ordre.forEach((c, r) => {
@@ -1107,11 +1124,11 @@ function moteur(port) {
         // Une approximation provisoire ne vaut un geste que si elle est grande ou tient à la vraie zone
         for (const ids of taches(M, w, h, (i) => M[i]).L) if (ids.length < 12 * amin && !ids.some((i) => lab[i] === c)) for (const i of ids) M[i] = 0;
         // Contour arrondi, qui passe sous les couleurs à venir
-        const f = flou(Float32Array.from(M), w, h, Math.max(1, 0.012 * petit), 2);
+        const f = flou(Float32Array.from(M), w, h, Math.max(1, 0.012 * ech * petit), 2);
         for (let i = 0; i < N; i++) if (rang[lab[i]] > r) M[i] = f[i] > (M[i] ? 0.35 : 0.3) ? 1 : 0;
       }
-      const poly = r ? polygones(M, w, h, 0.0035 * petit) : [[[0, 0], [w, 0], [w, h], [0, h]]];
-      L.push({ c, poly });
+      const poly = r ? polygones(M, w, h, 0.0035 * ech * petit) : [[[0, 0], [w, 0], [w, h], [0, h]]];
+      L.push({ c, M: r ? noircir(poly, w, h) : M });
     });
     return L;
   }
@@ -1154,48 +1171,106 @@ function moteur(port) {
     return M;
   }
 
-  // Une zone, un geste : le pinceau va et vient dans une direction et s'arrête au bord du polygone
-  function gestesDe({ poly, c }, dir, w, h, alea) {
-    const petit = Math.min(w, h), WMAX = 0.13 * petit, WMIN = 0.008 * petit, T = [];
-    for (const forme of ilots(poly)) {
-      const P = forme.map((p) => arrondir(p, w, h)), M = noircir(P, w, h), Z = [], prof = profondeur(M, w, h);
-      let e = 0;
-      for (let i = 0; i < M.length; i++) if (M[i]) { Z.push(i); if (prof[i] > e) e = prof[i]; }
-      if (!Z.length) continue;
-      // Un trait si la zone est longue, sinon un zigzag de deux ou trois passages
-      let l = 2 * e * 1.1;
-      if (Z.length < 2.4 * l * l) l *= 0.5;
-      l = Math.max(WMIN, Math.min(l, WMAX));
-      for (const g of zigzag(Z, l, dir, w, h, alea)) T.push({ ...g, l, c, poly: P, aire: Z.length });
+  // Une zone n'est qu'une cible : c'est le trait qui fait la forme. On essaie plusieurs vrais gestes (un trait plus ou moins
+  // appuyé, des zigzags de largeurs différentes) et on garde celui qui rapproche le plus de la photo pour le moins de passages.
+  function peindreCouche(M, r, q) {
+    const { w, h, vue, but, D, c, traits, amin, wmin, wmax } = q, posees = [];
+    // Ce que gagne un point à passer à cette couleur. Ce qui sera repeint plus tard compte peu.
+    const gain = (i) => {
+      const v = ((vue[i] < 0 ? 0.6 : D[vue[i]][but[i]]) - D[c][but[i]]) * q.sujet[i];
+      return q.rang[but[i]] > r ? v * (v > 0 ? 0.35 : 0.08) : v > 0 ? v : 2.5 * v;      // abîmer ce qui est fini coûte cher
+    };
+    let zones = taches(M, w, h, (i) => M[i]).L;
+    for (let tour = 0; tour < 3 && zones.length; tour++) {
+      zones = zones.sort((a, b) => b.length - a.length).map((Z) => [Z, 0]);
+      while (zones.length) {
+        const [Z, coupes] = zones.shift();
+        let possible = 0, e = 0;
+        for (const i of Z) possible += Math.max(0, gain(i));
+        if (!(possible > 0)) continue;
+        const prof = profondeurDe(Z, w, h);
+        for (const v of prof) if (v > e) e = v;
+        const essais = traitsAppuyes(Z, w, h, q.dir, wmax);
+        for (const f of [2, 1.5, 1.05, 0.75, 0.5, 0.33]) {
+          const l = borne(f * e, wmin, wmax);
+          if (!essais.some((g) => g.zig && Math.abs(g.l / l - 1) < 0.1)) essais.push({ zig: true, l, gestes: zigzag(Z, l, q.dir, w, h, q.alea) });
+        }
+        let m = null;
+        for (const s of essais) {
+          s.px = couvrir(s.gestes, s.l, w, h);
+          let g = 0, n = 0;
+          for (const i of s.px) g += gain(i);
+          for (const t of s.gestes) n += t.n;
+          s.prix = 1 - g / possible + PASSE * n + 2 * PASSE * s.gestes.length;
+          s.g = g;
+          if (!m || s.prix < m.prix) m = s;
+        }
+        // Aucun geste ne suit cette forme : on la coupe en deux, comme on peindrait une jambe puis une chaussure
+        if (m.g < 0.3 * possible && coupes < 3 && Z.length > 5 * amin) { zones.unshift(...couper(Z, w).map((z) => [z, coupes + 1])); continue; }
+        // Un geste qui n'arrange pas nettement l'image n'est pas posé
+        if (!m || m.g < 0.25 * possible || m.px.reduce((n, i) => n + (vue[i] !== c), 0) < 0.6 * amin) continue;
+        for (const t of m.gestes) posees.push({ ...t, l: m.l, aire: m.px.length });
+        for (const i of m.px) vue[i] = c;
+      }
+      // Un bras entier oublié mérite son trait ; un bord approximatif, non
+      const nu = Uint8Array.from(M, (v, i) => (v && vue[i] !== c && but[i] === c ? 1 : 0));
+      zones = taches(nu, w, h, (i) => nu[i]).L.filter((z) => z.length > amin && profondeurDe(z, w, h).reduce((a, b) => Math.max(a, b), 0) > Math.max(0.12 * Math.sqrt(z.length), q.epais));
     }
-    return T.sort((a, b) => b.aire - a.aire);
+    traits.push(...posees);
   }
 
-  // Sépare une couche en formes d'un seul tenant : un contour extérieur et ses trous
-  function ilots(poly) {
-    const aire = (P) => P.reduce((s, [x, y], i) => { const [X, Y] = P[(i + 1) % P.length]; return s + x * Y - X * y; }, 0) / 2;
-    const dans = ([x, y], P) => P.reduce((d, [a, b], i) => { const [c, e] = P[(i + 1) % P.length]; return (b > y) !== (e > y) && x < a + (c - a) * (y - b) / (e - b) ? !d : d; }, false);
-    const L = poly.map((P) => ({ P, a: aire(P) })), ext = L.filter((q) => q.a > 0).sort((a, b) => a.a - b.a).map((q) => ({ ...q, trous: [] }));
-    for (const t of L) if (t.a <= 0) { const m = [(t.P[0][0] + t.P[1][0]) / 2, (t.P[0][1] + t.P[1][1]) / 2]; const q = ext.find((q) => q.a > -t.a && dans(m, q.P)); if (q) q.trous.push(t.P); }
-    return ext.map((q) => [q.P, ...q.trous]);
+  function couper(Z, w) {
+    const x = (i) => i % w, y = (i) => (i / w) | 0, loin = (p) => Z.reduce((b, i) => ((x(i) - p[0]) ** 2 + (y(i) - p[1]) ** 2 > (x(b) - p[0]) ** 2 + (y(b) - p[1]) ** 2 ? i : b), Z[0]);
+    const a = loin([x(Z[0]), y(Z[0])]), b = loin([x(a), y(a)]);
+    let c = [[x(a), y(a)], [x(b), y(b)]], deux;
+    for (let t = 0; t < 5; t++) {
+      deux = [[], []];
+      for (const i of Z) deux[(x(i) - c[0][0]) ** 2 + (y(i) - c[0][1]) ** 2 > (x(i) - c[1][0]) ** 2 + (y(i) - c[1][1]) ** 2 ? 1 : 0].push(i);
+      c = deux.map((L) => [L.reduce((s, i) => s + x(i), 0) / L.length, L.reduce((s, i) => s + y(i), 0) / L.length]);
+    }
+    return deux;
   }
-  // Coins adoucis, sauf au bord de la toile, qui doit rester couvert
-  const arrondir = (P, w, h) => P.flatMap((a, i) => {
-    const b = P[(i + 1) % P.length], z = P[(i + P.length - 1) % P.length];
-    return a[0] <= 0 || a[1] <= 0 || a[0] >= w || a[1] >= h ? [a] : [[0.8 * a[0] + 0.2 * z[0], 0.8 * a[1] + 0.2 * z[1]], [0.8 * a[0] + 0.2 * b[0], 0.8 * a[1] + 0.2 * b[1]]];
-  });
 
-  // Remplit une zone de lignes parallèles, droites ou courbes, reliées tête-bêche
-  function zigzag(S, l, dir, w, h, alea) {
-    const E = S.length < 1500 ? S : Array.from({ length: 1500 }, (_, q) => S[Math.floor((q * 0.6180339887 % 1) * S.length)]), ec = 0.8 * l, dans = new Set(S);
+  // Distance au bord pour une seule zone, calculée dans son rectangle
+  function profondeurDe(Z, w, h) {
+    let x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (const i of Z) { const x = i % w, y = (i / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const a = x0 > 0 ? 1 : 0, b = y0 > 0 ? 1 : 0, W = x1 - x0 + 1 + a + (x1 < w - 1 ? 1 : 0), H = y1 - y0 + 1 + b + (y1 < h - 1 ? 1 : 0), m = new Uint8Array(W * H);
+    for (const i of Z) m[(((i / w) | 0) - y0 + b) * W + i % w - x0 + a] = 1;
+    const d = profondeur(m, W, H);
+    return Z.map((i) => Math.min(d[(((i / w) | 0) - y0 + b) * W + i % w - x0 + a], Math.max(W, H)));
+  }
+
+  // Points couverts par des gestes
+  let marque = new Int32Array(0), coup = 0;
+  function couvrir(gestes, l, w, h) {
+    if (marque.length !== w * h) { marque = new Int32Array(w * h); coup = 0; }
+    coup++;
+    const L = [];
+    for (const { pts, v } of gestes) for (let s = 0; s + 3 < pts.length; s += 2) {
+      const ax = pts[s], ay = pts[s + 1], dx = pts[s + 2] - ax, dy = pts[s + 3] - ay, l2 = dx * dx + dy * dy || 1e-9, r0 = l / 2 * (v ? v[s / 2] : 1), r1 = l / 2 * (v ? v[s / 2 + 1] : 1), r = Math.max(r0, r1);
+      const x0 = Math.max(0, Math.floor(Math.min(ax, ax + dx) - r)), x1 = Math.min(w - 1, Math.max(ax, ax + dx) + r), y1 = Math.min(h - 1, Math.max(ay, ay + dy) + r);
+      for (let y = Math.max(0, Math.floor(Math.min(ay, ay + dy) - r)); y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const i = y * w + x;
+        if (marque[i] === coup) continue;
+        const q = borne(((x + 0.5 - ax) * dx + (y + 0.5 - ay) * dy) / l2, 0, 1), R = r0 + q * (r1 - r0);
+        if ((x + 0.5 - ax - q * dx) ** 2 + (y + 0.5 - ay - q * dy) ** 2 <= R * R) { marque[i] = coup; L.push(i); }
+      }
+    }
+    return L;
+  }
+
+  // Le meilleur repère pour des lignes de largeur l : un angle et une courbure
+  function reperes(S, l, dir, w, combien) {
+    const E = S.length < 1200 ? S : Array.from({ length: 1200 }, (_, q) => S[Math.floor((q * 0.6180339887 % 1) * S.length)]), ec = 0.82 * l, tout = [];
     let mx = 0, my = 0;
     for (const i of S) { mx += i % w + 0.5; my += ((i / w) | 0) + 0.5; }
     mx /= S.length; my /= S.length;
-    let m = null;
     for (let a = 0; a < 12; a++) {
       const t = a * Math.PI / 12, C = Math.cos(t), D = Math.sin(t), P = [], F = [];
       let lu = 0;
       for (const i of E) { const x = i % w + 0.5 - mx, y = ((i / w) | 0) + 0.5 - my, u = x * C + y * D; P.push(u, y * C - x * D); F.push(dir[i] - t); lu = Math.max(lu, Math.abs(u)); }
+      let mieux = null;
       for (const f of [-0.7, -0.45, -0.22, 0, 0.22, 0.45, 0.7]) {
         const k = lu > 1.2 * l ? f / lu : 0;
         if (f && !k) continue;
@@ -1206,33 +1281,63 @@ function moteur(port) {
         for (let q = 0; q < P.length; q += 2) { const j = Math.min(n - 1, ((P[q + 1] - k * P[q] * P[q] - v0) / (v1 - v0 + 1e-9) * n) | 0); if (P[q] < A[j]) A[j] = P[q]; if (P[q] > B[j]) B[j] = P[q]; }
         for (let j = 0; j < n; j++) if (B[j] > -Infinity) long += B[j] - A[j];
         for (let q = 0; q < F.length; q++) biais += Math.abs(Math.sin(F[q] - Math.atan(2 * k * P[2 * q]))) / F.length;
-        // Peu de passages, des lignes qui ne sautent pas de vide, et le sens des formes voisines
-        const prix = n + 3 * long * ec / (S.length + l * l) + SUIVRE * biais + 0.2 * Math.abs(f);
-        if (!m || prix < m.prix) m = { prix, C, D, k, t };
+        const prix = (v1 - v0) / ec + 3 * long * ec / (S.length + l * l) + SUIVRE * biais + 0.2 * Math.abs(f);
+        if (!mieux || prix < mieux.prix) mieux = { prix, C, D, k, t, mx, my };
       }
+      tout.push(mieux);
     }
-    const { C, D, k, t } = m;
-    let v0 = Infinity, v1 = -Infinity, lu = 0;
-    for (const i of S) { const x = i % w + 0.5 - mx, y = ((i / w) | 0) + 0.5 - my, u = x * C + y * D, v = y * C - x * D - k * u * u; if (v < v0) v0 = v; if (v > v1) v1 = v; if (Math.abs(u) > lu) lu = Math.abs(u); }
-    const n = Math.max(1, Math.ceil((v1 - v0) / ec));
-    const pt = (u, v) => { const y = v + k * u * u; return [mx + u * C - y * D, my + u * D + y * C]; };
+    return tout.sort((a, b) => a.prix - b.prix).slice(0, combien).map((m) => {
+      let v0 = Infinity, v1 = -Infinity, lu = 0;
+      const U = new Float32Array(S.length), V = new Float32Array(S.length);
+      S.forEach((i, q) => { const x = i % w + 0.5 - mx, y = ((i / w) | 0) + 0.5 - my, u = x * m.C + y * m.D, v = y * m.C - x * m.D - m.k * u * u; U[q] = u; V[q] = v; if (v < v0) v0 = v; if (v > v1) v1 = v; if (Math.abs(u) > lu) lu = Math.abs(u); });
+      return { ...m, v0, v1, lu, U, V, pt: (u, v) => { const y = v + m.k * u * u; return [mx + u * m.C - y * m.D, my + u * m.D + y * m.C]; } };
+    });
+  }
+
+  // Un seul passage, qui s'élargit et s'affine avec la zone, comme un pinceau qu'on appuie ou qu'on tourne
+  function traitsAppuyes(S, w, h, dir, wmax) {
+    const L = [];
+    for (const R of reperes(S, 0.8 * Math.sqrt(S.length), dir, w, 4)) {
+      let u0 = Infinity, u1 = -Infinity;
+      for (const u of R.U) { if (u < u0) u0 = u; if (u > u1) u1 = u; }
+      const n = borne(Math.round((u1 - u0) / 3), 3, 40), haut = new Float64Array(n).fill(-Infinity), bas = new Float64Array(n).fill(Infinity), nb = new Float64Array(n);
+      R.U.forEach((u, q) => { const j = Math.min(n - 1, ((u - u0) / (u1 - u0 + 1e-6) * n) | 0), v = R.V[q]; if (v > haut[j]) haut[j] = v; if (v < bas[j]) bas[j] = v; nb[j]++; });
+      const pas = (u1 - u0 + 1) / n, mil = [], dem = [];
+      for (let j = 0; j < n; j++) if (nb[j]) { mil.push((haut[j] + bas[j]) / 2); dem.push(Math.min((haut[j] - bas[j] + 1) / 2, 0.75 * nb[j] / pas)); } else { mil.push(mil[j - 1] ?? 0); dem.push(dem[j - 1] ?? 1); }
+      const doux = (T) => { const f = Math.max(1, Math.round(n / 7)); return T.map((_, j) => { let s = 0, p = 0; for (let q = -f; q <= f; q++) { const v = T[borne(j + q, 0, n - 1)], g = f + 1 - Math.abs(q); s += g * v; p += g; } return s / p; }); };
+      const m = doux(mil), d = doux(dem), l = 2 * Math.max(...d);
+      if (l > 1.25 * wmax) continue;
+      // Le bout du pinceau est rond : le trait s'arrête avant le bord
+      const a = u0 + 0.7 * d[0], b = u1 - 0.7 * d[n - 1], pts = [], v = [], N = borne(Math.round((b - a) / 3), 1, 40);
+      if (b - a < 0.3 * l) { const c = (u0 + u1) / 2, x = 0.2 * l; pts.push(...R.pt(c - x, m[n >> 1]), ...R.pt(c + x, m[n >> 1])); v.push(0.95, 0.95); }
+      else for (let q = 0; q <= N; q++) { const u = a + (b - a) * q / N, j = borne((u - u0) / pas - 0.5, 0, n - 1), i = Math.floor(j), f = j - i, k = Math.min(n - 1, i + 1); pts.push(...R.pt(u, m[i] + f * (m[k] - m[i]))); v.push(borne(2 * (d[i] + f * (d[k] - d[i])) / l, 0.35, 1)); }
+      L.push({ l, gestes: [{ pts, v, n: 1, s: R.t }] });
+    }
+    return L;
+  }
+
+  // Des allers-retours, droits ou courbes, reliés par des demi-tours
+  function zigzag(S, l, dir, w, h, alea) {
+    const [{ v0, v1, lu, t, pt }] = reperes(S, l, dir, w, 1), dans = new Set(S), H = v1 - v0;
     const ok = (u, v) => { const [x, y] = pt(u, v), X = Math.floor(x), Y = Math.floor(y); return X >= 0 && Y >= 0 && X < w && Y < h && dans.has(Y * w + X); };
+    const n = Math.max(1, Math.round((H - 0.15 * l) / (0.8 * l))), marge = n > 1 ? Math.min(0.46 * l, H / 4) : 0, fini = [];
     let actifs = [];
-    const fini = [], bande = (v1 - v0) / n;
     for (let j = 0; j < n; j++) {
-      const v = v0 + (j + 0.5) * bande, I = [], bords = [-0.45, -0.22, 0, 0.22, 0.45].map((q) => v + q * bande);
+      const v = n > 1 ? v0 + marge + (H - 2 * marge) * j / (n - 1) : (v0 + v1) / 2, I = [], bords = [-0.3, -0.1, 0.1, 0.3].map((q) => v + q * l);
       let a = null, trou = 0;
       for (let u = -lu - 1; u <= lu + 1; u++) {
-        if (bords.some((v) => ok(u, v))) { if (a === null) a = u; trou = 0; }
-        else if (a !== null && ++trou > 1.2 * l) { I.push([a, u - trou]); a = null; }
+        if (bords.reduce((s, v) => s + ok(u, v), 0) > 1) { if (a === null) a = u; trou = 0; }
+        else if (a !== null && ++trou > 0.8 * l) { I.push([a, u - trou]); a = null; }
       }
       if (a !== null) I.push([a, lu + 1 - trou]);
       const suite = [];
       for (const [a, b] of I) {
-        let q = -1, best = -0.5 * l;
+        if (b - a < 0.35 * l && n > 1) continue;
+        let q = -1, best = 0;
         actifs.forEach((g, i) => { const c = Math.min(b, g.b) - Math.max(a, g.a); if (c > best) { best = c; q = i; } });
         const g = q >= 0 ? actifs.splice(q, 1)[0] : { L: [], sens: alea() < 0.5 ? 1 : -1, n: 0 };
-        const x = Math.min(0.1 * l, 0.1 * (b - a)), [d, f] = g.sens > 0 ? [a + x, b - x] : [b - x, a + x], N = Math.max(1, Math.ceil(Math.abs(f - d) / Math.max(3, 0.5 * l)));
+        // Les demi-tours ne tombent jamais pile au même endroit
+        const x = Math.min(0.42 * l, 0.45 * (b - a)), y = () => (alea() - 0.5) * 0.18 * l, [d, f] = g.sens > 0 ? [a + x + y(), b - x + y()] : [b - x + y(), a + x + y()], N = Math.max(1, Math.ceil(Math.abs(f - d) / Math.max(3, 0.5 * l)));
         for (let q = 0; q <= N; q++) g.L.push(pt(d + (f - d) * q / N, v + (alea() - 0.5) * 0.08 * l));
         g.sens = -g.sens; g.a = a; g.b = b; g.n++;
         suite.push(g);
@@ -1249,12 +1354,13 @@ function moteur(port) {
 
   async function peindre(m) {
     const moi = ++tache, { o } = m, alea = hasard(o.graine), w = 2 * m.w, h = 2 * m.h, N = w * h, petit = Math.min(w, h);
+    const ech = borne(Math.sqrt(50 / o.traits), 0.2, 3), rp = (r) => Math.max(1, Math.round(r * ech * petit / 400));   // moins de détail : tout est simplifié plus largement
     const enLab = (px) => { const l = new Float32Array(px.length / 4 * 3); for (let i = 0; i < px.length / 4; i++) l.set(rgbVersLab(px[4 * i], px[4 * i + 1], px[4 * i + 2]), 3 * i); return l; };
     const bas = enLab(m.pixels), { masque, trouve } = trouverSujet(plisser(plisser(bas, m.w, m.h, 2), m.w, m.h, 3), m.w, m.h, m.lasso);
     const double = (t) => flou(Float32Array.from({ length: N }, (_, i) => t[((i / w) >> 1) * m.w + ((i % w) >> 1)]), w, h, 1);
     const dedans = double(masque.map((v) => (!trouve ? 1 : m.lasso ? v : borne((v - 0.3) / 0.7, 0, 1))));
     // La photo simplifiée : peu dans le sujet, beaucoup dans le fond
-    const brut = enLab(m.net), net = plisser(brut, w, h, 2), gros = plisser(plisser(plisser(net, w, h, 2), w, h, 5), w, h, 7), photo = net.map((v, i) => v + (1 - dedans[(i / 3) | 0]) * (gros[i] - v));
+    const brut = enLab(m.net), net = plisser(brut, w, h, rp(2)), gros = plisser(plisser(plisser(net, w, h, rp(2)), w, h, rp(5)), w, h, rp(7)), photo = net.map((v, i) => v + (1 - dedans[(i / 3) | 0]) * (gros[i] - v));
     // Contraste local un peu exagéré dans le sujet : un œil, une couture, le creux d'une pomme
     const L = Float32Array.from({ length: N }, (_, i) => photo[3 * i]), Lf = flou(L, w, h, 0.03 * petit);
     for (let i = 0; i < N; i++) photo[3 * i] = borne(L[i] + 0.4 * dedans[i] * (L[i] - Lf[i]), 0.02, 0.99);
@@ -1265,13 +1371,19 @@ function moteur(port) {
     for (let i = 0; i < N; i++) for (const [a, b] of m.details) poids[i] += 6 * force * Math.exp(-((i % w - a * w) ** 2 + (((i / w) | 0) - b * h) ** 2) / (0.045 * petit) ** 2);
     const { cible } = choisirCouleurs(photo, w, h, poids, { ...o, tire: 0.1 });
     const amin = 0.015 * N / o.traits;
-    const { lab, pal } = decouper(cible, dedans, poids, w, h, o.couleurs, amin), ordre = ordonner(pal, lab, poids);
-    const C = couches(lab, pal, ordre, w, h, amin), dir = directions(photo, w, h, 0.03 * petit), prgb = pal.map(labVersRgb), traits = [];
-    for (const [r, q] of C.entries()) {
-      for (const g of gestesDe(q, dir, w, h, alea)) traits.push({ pts: g.pts.map((v, i) => (i & 1 ? v / h : v / w)), l: g.l / w, c: r, a: 1, n: g.n, s: g.s, serie: r, poly: g.poly.map((P) => P.map(([x, y]) => [x / w, y / h])) });
-      port.postMessage({ type: "avance", id: m.id, fait: (r + 1) / C.length, traits: traits.slice(), palette: ordre.map((c) => prgb[c]) });
-      await souffle();
-      if (moi !== tache) return;
+    const avancer = async (fait, traits = [], palette = []) => { port.postMessage({ type: "avance", id: m.id, fait, traits, palette }); await souffle(); return moi === tache; };
+    const zones = await decouper(cible, dedans, poids, w, h, o.couleurs, amin, ech, avancer);
+    if (!zones) return;
+    const { lab, pal } = zones, ordre = ordonner(pal, lab, poids, dedans);
+    const C = couches(lab, pal, ordre, w, h, amin, ech), dir = directions(photo, w, h, 0.03 * petit), prgb = pal.map(labVersRgb), traits = [];
+    const vue = new Int8Array(N).fill(-1), rang = [], D = pal.map((a) => pal.map((b) => dist2(a, b)));
+    ordre.forEach((c, r) => (rang[c] = r));
+    const pose = { w, h, sujet: dedans.map((v) => 1 + 2 * v), epais: 0.011 * ech * petit, vue, but: lab, D, rang, dir, alea, amin, wmin: 0.007 * Math.sqrt(borne(ech, 0.3, 1)) * petit, wmax: 0.13 * Math.sqrt(borne(ech, 0.5, 3)) * petit };
+    for (const [r, { c, M }] of C.entries()) {
+      const L = [];
+      peindreCouche(M, r, { ...pose, c, traits: L });
+      for (const g of L.sort((a, b) => b.aire - a.aire)) traits.push({ pts: g.pts.map((v, i) => (i & 1 ? v / h : v / w)), v: g.v, l: g.l / w, c: r, a: 1, n: g.n, s: g.s, serie: r });
+      if (!await avancer(0.4 + 0.6 * (r + 1) / C.length, traits.slice(), ordre.map((c) => prgb[c]))) return;
     }
     const ids = Array.from({ length: Math.ceil(m.w * m.h / 3) }, (_, i) => 3 * i), c4 = regrouper(bas, ids, ids.map(() => 1), 4, 16), pres = (x) => c4.reduce((b, c, i) => (dist2(x, c) < dist2(x, c4[b]) ? i : b), 0);
     const fam = Uint8Array.from({ length: m.w * m.h }, (_, i) => pres(bas.subarray(3 * i, 3 * i + 3))), fp = pal.map(pres);
@@ -1333,16 +1445,6 @@ function moteur(port) {
       L += ls;
     }
     if (!px.length) return null;
-    if (t.poly) {
-      const F = noircir(t.poly.map((p) => p.map(([x, y]) => [x * w, y * h])), w, h), S0 = Math.cos(t.s), S1 = Math.sin(t.s), a = Math.min(0.35 * rl, 6 * e);
-      let n = 0;
-      for (const k of px) {
-        const j = 2 * a * (bruit(D[k] / (2.2 * e) + g, 7.5) - 0.5) + 0.6 * a * (bruit(D[k] / (9 * e) + g, 3.5) - 0.5), x = Math.round(k % w + j * S0), y = Math.round(((k / w) | 0) + j * S1);
-        if (F[borne(y, 0, h - 1) * w + borne(x, 0, w - 1)]) px[n++] = k;
-      }
-      px.length = n;
-      if (!n) return null;
-    }
     const boite = [X0, Y0, X1, Y1], a = t.a, fin = rl / e < 9, usure = Math.min(L, 16 * rl);   // le pinceau ne sèche que sur la fin du chemin
     if (r.croquis && !stylo) {
       for (const k of px) {
@@ -1371,18 +1473,18 @@ function moteur(port) {
     }
     // Bord fondu quand la clarté est proche de ce qu'il y a dessous, net quand elle s'en éloigne ; toujours net pour un trait fin
     const lum = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
-    const contraste = borne(Math.abs(lum(coul) - lum(moy) / px.length) / 70, 0, 1), mou = fin ? 0.12 : 0.04 + (t.v ? 0.08 : 0.22) * (1 - contraste);
-    const charge = fin ? 1.7 : t.v ? 1.55 : 1.32, bout = Math.min(1.4 * rl, 0.3 * L), net = t.v && t.n > 1 ? 0.4 : 1;
+    const contraste = borne(Math.abs(lum(coul) - lum(moy) / px.length) / 70, 0, 1), mou = fin ? 0.12 : 0.04 + (t.serie != null ? 0.08 : 0.22) * (1 - contraste);
+    const charge = fin ? 1.7 : t.serie != null ? 1.6 : 1.32, bout = Math.min(1.4 * rl, 0.3 * L), net = t.serie == null ? 1 : 0.4;
     for (const k of px) {
       const st = S[k], d = D[k], s = borne(1 - (L - st) / usure, 0, 1), b = d / e, l = st / e;
       const poil = 0.65 * bruit(b / 2.6 + g, l / 90 + g) + 0.35 * bruit(b / 1.3 + g, l / 60), meche = bruit(b / 11 + g, l / 200 + g);
-      const u = (t.poly ? 0.86 : 1) * Math.abs(d) / rl + (fin ? 0 : 0.07) * (bruit(l / 22 + g, d < 0 ? 3.5 : 60.5) - 0.5);
-      if (!fin && !t.poly && (st + rl < net * rl * meche * poil || L + rl - st < net * (rl + bout) * poil * meche)) continue;     // attaque et fin irrégulières
+      const u = Math.abs(d) / rl + (fin ? 0 : 0.07) * (bruit(l / 22 + g, d < 0 ? 3.5 : 60.5) - 0.5);
+      if (!fin && (st + rl < net * rl * meche * poil || L + rl - st < net * (rl + bout) * poil * meche)) continue;     // attaque et fin irrégulières
       let al = 1 - lisse(1 - mou, 1.03, u);
       al *= lisse(0.28, 0.46, charge - 0.62 * s * s * s - 0.12 * u + 0.55 * (poil - 0.5) + 0.7 * (meche - 0.5) - 0.22 * T[k]);
       al *= a < 1 ? borne(a * (0.86 + 0.3 * meche + 0.15 * (poil - 0.5)) - 0.12 * (T[k] - 0.5), 0, 1) : 1;
       if (al < 0.01) continue;
-      const q = 4 * Math.floor((d + rmax) / (2.5 * e)), pr = !fin && ram[q + 3] && st < 2 * prise ? 0.28 * (1 - st / (2 * prise)) * (0.3 + meche) : 0;
+      const q = 4 * Math.floor((d + rmax) / (2.5 * e)), pr = !fin && ram[q + 3] && st < 2 * prise ? 0.28 * (1 - Math.max(0, st) / (2 * prise)) * (0.3 + meche) : 0;
       const v = (fin ? 0.4 : 1) * (28 * (meche - 0.5) + 9 * (poil - 0.5)), j = 3 * k;
       for (let c = 0; c < 3; c++) C[j + c] += (coul[c] + v * (c === 2 ? 0.7 : 1) + (pr ? (ram[q + c] / ram[q + 3] - coul[c]) * pr : 0) - C[j + c]) * al * 0.98;
       const ep = ((0.45 + 0.5 * poil + 0.35 * meche) * (1.05 - 0.35 * s) + (t.n > 1 ? 0.15 : 0.5) * lisse(0.72, 0.93, u)) * (a < 1 ? 0.6 * a : 1);
@@ -1466,6 +1568,11 @@ const EXEMPLES = [
     peinture: { traits: 50, part: 0.25, auto: true, dilue: true, audace: 30, couleurs: 8, tons: 4, toile: 0 },
     croquis: { traits: 60, part: 0.25, auto: true, dilue: true, audace: 0, couleurs: 8, tons: 4, toile: 0 },
   };
+  // Les curseurs de la peinture vont très loin : leurs crans s'espacent à mesure
+  const CRANS = {
+    couleurs: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 25, 28, 32, 36, 40, 45, 50, 56, 64],
+    detail: [3, 5, 7, 10, 14, 20, 28, 38, 50, 65, 85, 110, 150, 200, 270, 360, 500, 700, 1000, 1400, 2000, 3000],
+  };
   const etat = { mode: "peinture", vue: "relief", photo: null, pixels: null, w: 0, h: 0, lasso: null, details: [], histo: [],
     graine: 1, traits: [], palette: [], k: 0, pret: false, id: 0, edition: false, masque: null, lecture: 0 };
   const toile = $("toile"), calque = $("calque"), ctx = toile.getContext("2d"), cal = calque.getContext("2d");
@@ -1530,7 +1637,7 @@ const EXEMPLES = [
     dire("Recherche des touches"); activer();
     if (etat.vue !== "photo") dessinerUnis(0);
     cal.clearRect(0, 0, calque.width, calque.height);
-    preparer(etat.mode === "croquis" ? travail(r.traits) : 300);
+    preparer(etat.mode === "croquis" ? travail(r.traits) : r.traits > 300 ? 450 : 300);
     envoyer({ type: "peindre", id: etat.id, ...demande(), o: { mode: etat.mode, traits: r.traits, nFond: r.auto ? null : nFond(), dilue: r.dilue, audace: r.audace / 100,
       couleurs: r.couleurs, tons: r.tons, toile: couleurToile(), graine: etat.graine } });
   }
@@ -1550,10 +1657,21 @@ const EXEMPLES = [
   const bientot = () => { clearTimeout(attente); attente = setTimeout(peindre, 220); };
 
   // ---------- Dessin ----------
-  // En peinture, une touche remplit une zone : son contour, trous compris
-  function bord(c, t, W, H) {
+  // Une touche est un chemin suivi par un pinceau, plus ou moins appuyé si t.v est là : sa forme est la réunion
+  // d'un disque par point et d'un trapèze par segment, tournés dans le même sens pour ne pas se trouer.
+  function remplir(c, t, W, H, plus) {
+    const n = t.v.length;
     c.beginPath();
-    for (const P of t.poly) { P.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x * W, y * H)); c.closePath(); }
+    for (let i = 0; i < n; i++) {
+      const x = t.pts[2 * i] * W, y = t.pts[2 * i + 1] * H, r = Math.max(0.1, t.v[i] * t.l * W / 2 + plus);
+      c.moveTo(x + r, y); c.arc(x, y, r, 0, 2 * Math.PI);
+      if (i === n - 1) break;
+      const X = t.pts[2 * i + 2] * W, Y = t.pts[2 * i + 3] * H, R = Math.max(0.1, t.v[i + 1] * t.l * W / 2 + plus), l = Math.hypot(X - x, Y - y);
+      if (l < 1e-3) continue;
+      const a = (Y - y) / l, b = (x - X) / l;
+      c.moveTo(x + a * r, y + b * r); c.lineTo(X + a * R, Y + b * R); c.lineTo(X - a * R, Y - b * R); c.lineTo(x - a * r, y - b * r); c.closePath();
+    }
+    c.fill();
   }
   function tracer(c, t, W, H) {
     c.beginPath();
@@ -1568,7 +1686,7 @@ const EXEMPLES = [
     for (let k = 1; k < n; k++) {
       const d = (k / n - 0.5) * t.l * W;
       P.forEach(([x, y], i) => {
-        const a = N[Math.max(0, i - 1)], b = N[Math.min(N.length - 1, i)], q = d / Math.max(0.4, 1 + a[0] * b[0] + a[1] * b[1]);
+        const a = N[Math.max(0, i - 1)], b = N[Math.min(N.length - 1, i)], q = d * (t.v ? t.v[i] : 1) / Math.max(0.4, 1 + a[0] * b[0] + a[1] * b[1]);
         c[i ? "lineTo" : "moveTo"](x + (a[0] + b[0]) * q, y + (a[1] + b[1]) * q);
       });
     }
@@ -1579,10 +1697,9 @@ const EXEMPLES = [
   function contourner(c, t, W, H, couleur, epais) {
     brouillon.width = W; brouillon.height = H;
     const x = brouillon.getContext("2d"), l = t.l * W;
-    if (t.poly) {
-      x.lineJoin = "round"; x.strokeStyle = couleur; x.lineWidth = 2 * epais;
-      bord(x, t, W, H); x.stroke();
-      x.globalCompositeOperation = "destination-out"; x.fill("evenodd");
+    if (t.v) {
+      x.fillStyle = couleur; remplir(x, t, W, H, epais);
+      x.globalCompositeOperation = "destination-out"; remplir(x, t, W, H, 0);
       c.drawImage(brouillon, 0, 0);
       return;
     }
@@ -1598,13 +1715,11 @@ const EXEMPLES = [
     for (const t of etat.traits.slice(0, k)) {
       ctx.lineJoin = ctx.lineCap = "round"; ctx.lineWidth = t.l * W;
       ctx.strokeStyle = rgb(etat.palette[t.c]); ctx.globalAlpha = t.a;
-      ctx.save();
-      if (t.poly) { ctx.fillStyle = ctx.strokeStyle; bord(ctx, t, W, H); ctx.fill("evenodd"); ctx.clip("evenodd"); } else { tracer(ctx, t, W, H); ctx.stroke(); }
+      if (t.v) { ctx.fillStyle = ctx.strokeStyle; remplir(ctx, t, W, H, 0); } else { tracer(ctx, t, W, H); ctx.stroke(); }
       if ($("hachures").checked && etat.pret && t.l * W > 20) {
         const c = etat.palette[t.c], sombre = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] < 110;
         ctx.globalAlpha = 1; hachurer(ctx, t, W, H, sombre ? "rgb(255 255 255 / 0.22)" : "rgb(24 33 36 / 0.2)", 1.6, 13);
       }
-      ctx.restore();
     }
     ctx.globalAlpha = 1;
   }
@@ -1676,10 +1791,7 @@ const EXEMPLES = [
     // Le trait en cours : son contour, son départ et son sens. Rien quand la peinture est finie.
     if (!etat.pret || etat.lecture || etat.k === 0 || etat.k === etat.traits.length) return;
     const t = etat.traits[etat.k - 1], p = t.pts.map((v, i) => (i & 1 ? v * H : v * W)), n = p.length;
-    cal.save();
-    if (t.poly) { bord(cal, t, W, H); cal.clip("evenodd"); }
     if (t.l * W > 34) { hachurer(cal, t, W, H, "#fff", 3.6, 17); hachurer(cal, t, W, H, "#c43d2b", 1.6, 17); }
-    cal.restore();
     contourner(cal, t, W, H, "#fff", 7); contourner(cal, t, W, H, "#c43d2b", 4.5);
     cal.lineJoin = cal.lineCap = "round";
     const a = Math.atan2(p[n - 1] - p[n - 3], p[n - 2] - p[n - 4]), f = 20, x = p[n - 2], y = p[n - 1];
@@ -1737,8 +1849,8 @@ const EXEMPLES = [
     const dose = (croquis ? ["", ", estompé", ", à peine posé"] : ["", ", dilué", ", très dilué"])[t.a > 0.9 ? 0 : t.a > 0.5 ? 1 : 2];
     const geste = t.n > 1 ? `${t.n} passages en aller-retour, ${versant(t.s)}` : sens(t);
     // Les touches d'une même couleur et d'un même pinceau se suivent : on dit où on en est de la série
-    const serie = t.serie == null ? [] : etat.traits.filter((u) => u.serie === t.serie);
-    dire(`Étape ${etat.k} sur ${n}. ${outil}, ${nommer(etat.palette[t.c])}${serie.length > 1 ? ` (${serie.indexOf(t) + 1} sur ${serie.length})` : ""}${dose}, ${geste}.`);
+    const serie = t.serie == null ? [] : etat.traits.filter((u) => u.serie === t.serie), penche = t.n === 1 && t.v && Math.min(...t.v) < 0.6;
+    dire(`Étape ${etat.k} sur ${n}. ${outil}, ${nommer(etat.palette[t.c])}${serie.length > 1 ? ` (${serie.indexOf(t) + 1} sur ${serie.length})` : ""}${dose}, ${geste}${penche ? ", pinceau penché là où c’est étroit" : ""}.`);
   }
 
   // ---------- Lecture ----------
@@ -1878,13 +1990,20 @@ const EXEMPLES = [
     $("j-fond").style.flex = n; $("j-sujet").style.flex = r.traits - n;
     $("part").setAttribute("aria-valuetext", `${n} touches pour le fond, ${r.traits - n} pour le sujet`);
   }
+  function afficherCrans() {
+    for (const [id, v] of [["couleurs", reglages.peinture.couleurs], ["detail", reglages.peinture.traits]]) {
+      const e = $(id), i = CRANS[id].indexOf(v);
+      e.max = CRANS[id].length - 1; e.value = i; $(`v-${id}`).textContent = v;
+      e.setAttribute("aria-valuetext", v);
+    }
+  }
   function afficherReglages() {
     afficherPartage();
     const r = reglages[etat.mode], croquis = etat.mode === "croquis";
-    for (const id of ["traits", "audace", "couleurs", "tons"]) $(id).value = r[id];
+    for (const id of ["traits", "audace", "tons"]) $(id).value = r[id];
+    if (!croquis) afficherCrans();
     $("dilue").checked = r.dilue;
-    for (const id of ["traits", "couleurs", "tons"]) $(`v-${id}`).textContent = r[id];
-    $("detail").value = r.traits;
+    for (const id of ["traits", "tons"]) $(`v-${id}`).textContent = r[id];
     for (const id of ["audace", "couleurs", "detail"]) $(`c-${id}`).hidden = croquis;
     for (const id of ["tons", "traits", "part", "dilue"]) $(`c-${id}`).hidden = !croquis; $("autre").hidden = !croquis;
     $("l-toile").textContent = croquis ? "Couleur du papier" : "Couleur de la toile";
@@ -1898,13 +2017,16 @@ const EXEMPLES = [
       l.append(e); return l;
     }));
   }
-  for (const id of ["traits", "audace", "couleurs", "tons"]) $(id).addEventListener("input", (e) => {
+  for (const id of ["traits", "audace", "tons"]) $(id).addEventListener("input", (e) => {
     reglages[etat.mode][id] = +e.target.value;
     if ($(`v-${id}`)) $(`v-${id}`).textContent = e.target.value;
     if (id === "traits") afficherPartage();
     if (!etat.edition) bientot();
   });
-  $("detail").addEventListener("input", (e) => { reglages[etat.mode].traits = +e.target.value; if (!etat.edition) bientot(); });
+  for (const [id, cle] of [["couleurs", "couleurs"], ["detail", "traits"]]) $(id).addEventListener("input", (e) => {
+    reglages[etat.mode][cle] = CRANS[id][e.target.value]; afficherCrans();
+    if (!etat.edition) bientot();
+  });
   for (const [id, lire] of [["part", (v) => versPart(v / 1000)], ["n-fond", (v, r) => v / r.traits], ["n-sujet", (v, r) => 1 - v / r.traits]]) {
     $(id).addEventListener("input", (e) => {
       if (e.target.value === "") return;

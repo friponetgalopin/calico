@@ -26,7 +26,8 @@ croquis, et surtout une peinture d'esprit impressionniste. Le gros du travail es
    le ciel et l'herbe se peignent sans laisser la place de l'oie. Une couleur peut très bien n'avoir que des traits
    très fins.
 3. **Des gestes.** Convertis chaque zone en quelque chose qui ressemble vaguement à un trait ou à un zigzag, avec une
-   direction.
+   direction. Le trait redéfinit le contour de la zone, quitte à le rendre approximatif : on doit voir un coup de
+   pinceau, pas un ovale rempli d'un motif.
 
 ## Les gestes
 
@@ -44,6 +45,7 @@ croquis, et surtout une peinture d'esprit impressionniste. Le gros du travail es
 - Ça doit marcher tout de suite : un mode croquis, un mode peinture, peu de réglages. Quelques curseurs pour tester, d'accord.
 - Une bascule entre les aplats unis, plus faciles à copier, et une simulation du pinceau avec du relief, pour voir ce
   que ça donnera une fois fini.
+- Les curseurs du nombre de couleurs et du détail vont très loin, dans les deux sens.
 - L'utilisateur peut choisir où est le sujet.
 - On suit la peinture geste par geste. Garde les hachures qui montrent le sens, le contour, le point de départ et la
   flèche : c'est parfait tel quel.

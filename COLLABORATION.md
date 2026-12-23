@@ -17,6 +17,22 @@ Format d'une entrée :
 
 <!-- entrées -->
 
+## 2026-12-23 — Peinture : c'est le trait qui fait la forme (Claude)
+
+- Retour d'usage : les zones ressemblaient à « des ovales avec des motifs dedans ».
+- Décision : le trait n'est plus découpé au bord de son polygone (remplace cette règle de l'entrée suivante). Le
+  polygone est une cible. Pour chaque zone, plusieurs gestes sont essayés (un trait appuyé, des zigzags de plusieurs
+  largeurs), et on garde celui qui rapproche le plus de la photo. Mordre sur une zone finie coûte cher ; déborder là où
+  une couleur passera ensuite ne coûte presque rien.
+- Décision : les couleurs du fond passent avant celles du sujet, sinon la neige mangeait la tête du renard.
+- Décision : si aucun geste ne convient à une zone, elle est coupée en deux, trois fois au plus. Sans cela, la basket
+  avant n'était pas peinte à 4 couleurs. En coupant plus souvent, les pommes montaient à 170 traits.
+- Curseurs : couleurs de 2 à 64, détail de 3 à 3000, par crans de plus en plus espacés. Au-delà de 13 couleurs, l'ordre
+  n'est plus le meilleur de tous : à chaque fois, la couleur qui réduit le plus l'erreur.
+- Mesuré sur pommes, renard, baskets, trois à la fois. Détail 50 : 40 à 55 traits à 4 couleurs, 77 à 113 à 8, 93 à 135
+  à 16, en 3 à 7 s. Détail 5 et 8 couleurs : 18 à 29 traits. Curseurs au maximum : 1800 à 2900 traits, 32 à 36 s.
+- Prix à payer : plus de traits qu'avant (43 à 47 à 8 couleurs), et des formes moins exactes avec peu de couleurs.
+
 ## 2026-12-23 — Peinture : des zones de couleur d'abord, le geste ensuite (Claude)
 
 - Décision : la peinture est réécrite selon l'idée de l'utilisateur. Photo → K couleurs en polygones → ordre des
