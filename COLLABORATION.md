@@ -17,6 +17,18 @@ Format d'une entrée :
 
 <!-- entrées -->
 
+## 2026-12-23 — Finir au stylo, trois transparences, demi-tours souples (Claude)
+
+- Décision : quand le pinceau passe sous 1,5 % de la largeur environ, le calcul continue sur la photo deux fois plus
+  fine et à peine simplifiée. Avant, les petits reflets étaient effacés avant de peindre. Le dernier trait fait 0,45 %
+  du petit côté (environ 3 px sur l'image affichée), sans texture de brosse.
+- Décision : une touche doit changer nettement la couleur sur les deux tiers de sa surface, et plus encore si elle est
+  petite. Touches ternes sur quatre photos à 80 touches : 14 avant, 0 après, pour une fidélité équivalente.
+- Décision : trois dosages fixes (opaque, 65 %, 35 %), les petits pinceaux toujours opaques, et un malus pour la
+  transparence. Le curseur « Transparence » devient une case à cocher.
+- Demi-tours : premier passage d'au moins 1,5 largeur de pinceau, suivants d'au moins 0,9 ; virages et bouts arrondis.
+  Les zigzags trop courts, en chapelet de perles, sont écartés.
+
 ## 2026-12-23 — Allers-retours du pinceau, une touche = un vrai changement (Claude)
 
 - Bug : à 500 touches, 134 touches sur 473 (café) changeaient moins de 30 pixels sur 240 000. Une touche est maintenant
