@@ -16,8 +16,10 @@ Cocher quand c'est fait **et** en ligne. Dans chaque rubrique, du plus urgent au
 ## Améliorations
 
 - [ ] [M] Mieux deviner le sujet quand il a la couleur du fond — l'oie grise sur chemin gris demande le lasso (prototype)
-- [ ] [M] Garder les petits détails du sujet malgré les formes plus libres — museau du renard, trompe de l'éléphant (prototype)
-- [ ] [S] Raccourcir le calcul à 500 touches — 20 à 25 s (prototype)
+- [ ] [M] Rendre les zones moins « peinture à numéros » — formes plus libres et bords fondus, à juger à l'œil (prototype)
+- [ ] [S] Mieux dessiner les yeux du renard — taches irrégulières au lieu de deux points (prototype)
+- [ ] [XS] Refaire l'image d'accueil avec la nouvelle méthode (prototype)
+- [ ] [S] Raccourcir le calcul du croquis à 500 touches — 20 à 25 s (prototype)
 - [ ] [S] Mesurer le temps de calcul sur un vrai téléphone (prototype)
 
 ## Pistes long terme

@@ -17,6 +17,22 @@ Format d'une entrée :
 
 <!-- entrées -->
 
+## 2026-12-23 — Peinture : des zones de couleur d'abord, le geste ensuite (Claude)
+
+- Décision : la peinture est réécrite selon l'idée de l'utilisateur. Photo → K couleurs en polygones → ordre des
+  couleurs → un zigzag par zone. Le croquis garde l'ancien calcul, au pixel près. PROMPT.md rassemble toutes les demandes.
+- Ordre des couleurs : toutes les suites possibles sont comparées, on garde celle dont l'erreur baisse le plus vite.
+  Chaque couleur ne sert qu'une fois. Une couche déborde sous les suivantes, jamais sur une zone finie.
+- Une petite zone est absorbée par sa voisine, sauf si elle tranche fort : les bandes noires des baskets restent.
+- Le trait s'arrête au bord de son polygone. Sans cette règle, les bouts de pinceau mangeaient les formes.
+- Interface, en peinture : « Nombre de couleurs » (3 à 16, 8 par défaut) et « Détail » remplacent le nombre de touches,
+  la répartition fond et sujet, la transparence et « Autre version ». Tout cela reste en croquis.
+- Mesuré, réglage « Détail » par défaut, sur pommes, renard et baskets : 22 à 28 traits à 4 couleurs, 43 à 47 à 8,
+  54 à 75 à 16. Calcul de 4 à 8 s, trois à la fois.
+- Remplace « Formes plus libres… » (refusée : tout était mieux avant) et un essai intermédiaire de touches ajustées
+  ensemble (commit précédent). Essayés aussi : une couleur à la fois par descente de gradient, et une erreur plus forte
+  que le carré, qui abîmait les contours. L'erreur était déjà au carré ; c'est la petite surface des bandes qui les perdait.
+
 ## 2026-12-23 — Formes plus libres, moins de petites touches de correction (Claude)
 
 - Retour d'usage : trop de traits courts qui corrigent le bord d'une grosse touche, plusieurs traits pour une seule forme.
