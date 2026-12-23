@@ -17,6 +17,21 @@ Format d'une entrée :
 
 <!-- entrées -->
 
+## 2026-12-23 — Formes plus libres, moins de petites touches de correction (Claude)
+
+- Retour d'usage : trop de traits courts qui corrigent le bord d'une grosse touche, plusieurs traits pour une seule forme.
+- Décision : une forme n'a pas à être exacte. Un bord déplacé de 0,8 à 2,5 % du petit côté (selon la taille du sujet)
+  ne compte plus comme une erreur. Un détail absent, lui, compte toujours.
+- Décision : repasser au même endroit avec une largeur voisine rapporte 60 % de moins ; une touche longue rapporte plus
+  qu'une courte ; une touche qui rattrape trop peu n'est pas posée. Calico s'arrête donc plus souvent avant le nombre
+  demandé, et le dit (« 237 touches suffisent »).
+- Décision : la photo est floutée avant de peindre, fort dans le fond, un peu dans le sujet. Restent nets les points
+  touchés et ce qui tranche franchement sur le fond.
+- Corrigé : l'écart de clarté autour du sujet s'appliquait à tout le fond, qui était peint puis repeint.
+- Mesuré sur 20 photos (150 touches, 16 couleurs) : 149 → 128 touches, 26 → 14 % de touches courtes, 64 → 56 % de
+  touches posées contre une autre de largeur voisine. Mieux : oie, ours, avion, pommes. Moins bien : éléphant, museau
+  du renard, surfeur. Girafes toujours ratées. Calcul plus long, environ 12 s au lieu de 8 (quatre calculs à la fois).
+
 ## 2026-12-23 — Peindre comme un peintre : couvrir, puis affiner vite (Claude)
 
 - Méthode : le calcul est jugé à l'œil sur des peintures, plus seulement sur des chiffres. « Impression, soleil levant »
