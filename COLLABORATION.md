@@ -17,6 +17,18 @@ Format d'une entrée :
 
 <!-- entrées -->
 
+## 2026-12-23 — Masses de forme libre, fusion, erreur en 3 et 4 couleurs (Claude)
+
+- Fait : jusqu'à 500 touches, répartition fond / sujet chiffrée, hachures du sens de la brosse, case « Réduire à
+  4 couleurs » pour comparer photo et peinture.
+- Décision : les masses remplacent les taches rondes. Pour chaque couleur et transparence, on calcule la carte de ce
+  qu'on gagnerait à en mettre partout ; ses îlots deviennent des masses. Les traits ne servent plus qu'aux détails.
+- Décision : deux touches voisines de même couleur et de transparence proche fusionnent, si rien n'est peint entre les
+  deux. Les places libérées servent à d'autres touches.
+- Décision : l'erreur compte aussi l'écart entre photo et peinture réduites à 3 puis 4 couleurs (LAMBDA = 0,45).
+  Mesuré à 80 touches, part de pixels identiques en 4 couleurs, sans puis avec : pagode 83 → 87 %, café 89 → 91 %,
+  chat 68 → 75 %, lac 85 → 90 %.
+
 ## 2026-12-23 — Aplats transparents, fond peint sous le sujet (Claude)
 
 - Fait : en plus des traits, des aplats (taches rondes à 8 points, trois transparences). Deux réglages : part d'aplats
