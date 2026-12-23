@@ -17,6 +17,24 @@ Format d'une entrée :
 
 <!-- entrées -->
 
+## 2026-12-23 — Peindre comme un peintre : couvrir, puis affiner vite (Claude)
+
+- Méthode : le calcul est jugé à l'œil sur des peintures, plus seulement sur des chiffres. « Impression, soleil levant »
+  et « Les Dindons » de Monet, et une oie de référence en 26 touches connues.
+- Décision : abandon de « chaque touche comme si c'était la dernière » (remplace l'entrée des allers-retours). D'abord
+  une ébauche qui couvre la toile, puis les grandes masses du sujet, puis fond et sujet ensemble, le fond finissant avant.
+- Décision : largeur du pinceau de 17 % à 4,5 % du petit côté sur les dix premières touches, puis jusqu'à 0,45 %.
+- Décision : une touche suit la courbe de la forme et revient parallèlement à elle-même. Plus le pinceau est fin, moins
+  il y a de passages ; un seul à la fin. Virages limités : ni spirale, ni tremblement.
+- Décision : la direction vient des bords nets et de l'allure générale, pas des textures (gravier, herbe).
+- Décision : deux couleurs de la palette sont réservées aux accents (le soleil rouge dans la brume). 12 couleurs par
+  défaut au lieu de 8.
+- Décision : relecture en cours de calcul : une touche enterrée ou nuisible est retirée et sa place réutilisée.
+- Le réglage « Façon de peindre » disparaît : il n'avait plus d'effet.
+- Mesuré à 80 touches sur quatre photos : aucune touche invisible, terne ou plus large que la précédente. Part identique
+  en 4 couleurs : 75 à 82 %, moins qu'avant sur la pagode et le café. Accepté : le rendu est plus juste à l'œil.
+- Temps, seul sur la machine de test : 3 à 4 s à 80 touches, 10 à 20 s à 500.
+
 ## 2026-12-23 — Finir au stylo, trois transparences, demi-tours souples (Claude)
 
 - Décision : quand le pinceau passe sous 1,5 % de la largeur environ, le calcul continue sur la photo deux fois plus
