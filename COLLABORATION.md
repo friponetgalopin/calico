@@ -17,6 +17,18 @@ Format d'une entrée :
 
 <!-- entrées -->
 
+## 2026-12-23 — Allers-retours du pinceau, une touche = un vrai changement (Claude)
+
+- Bug : à 500 touches, 134 touches sur 473 (café) changeaient moins de 30 pixels sur 240 000. Une touche est maintenant
+  refusée si plus de la moitié de sa surface ne change pas de couleur. Mesuré ensuite : aucune sous ce seuil.
+- Décision : plus de masses de forme libre ni de fusion (remplace l'entrée ci-dessous). Une touche est un chemin suivi
+  par un pinceau de largeur constante ; une zone se couvre en allers-retours, demi-tour permis après un passage d'au
+  moins 2,2 largeurs de pinceau.
+- Décision : la largeur du pinceau ne remonte jamais d'une touche à la suivante, dans le fond comme dans le sujet.
+- Décision : chaque touche est choisie comme si c'était la dernière, sur la toile telle qu'elle est. L'ordre de
+  recherche est l'ordre de peinture ; un grand aplat traverse les détails, repris ensuite.
+- Les touches que le fond n'utilise pas reviennent au sujet.
+
 ## 2026-12-23 — Masses de forme libre, fusion, erreur en 3 et 4 couleurs (Claude)
 
 - Fait : jusqu'à 500 touches, répartition fond / sujet chiffrée, hachures du sens de la brosse, case « Réduire à
