@@ -32,7 +32,8 @@ Format d'une entrée :
 - Décision : relecture en cours de calcul : une touche enterrée ou nuisible est retirée et sa place réutilisée.
 - Le réglage « Façon de peindre » disparaît : il n'avait plus d'effet.
 - Mesuré à 80 touches sur quatre photos : aucune touche invisible, terne ou plus large que la précédente. Part identique
-  en 4 couleurs : 75 à 82 %, moins qu'avant sur la pagode et le café. Accepté : le rendu est plus juste à l'œil.
+  en 4 couleurs, version précédente puis celle-ci : pagode 77 → 75 %, café 84 → 82 %, chat 66 → 57 %, lac 82 → 81 %.
+  Accepté : les gestes sont plus justes à l'œil.
 - Temps, seul sur la machine de test : 3 à 4 s à 80 touches, 10 à 20 s à 500.
 
 ## 2026-12-23 — Finir au stylo, trois transparences, demi-tours souples (Claude)
