@@ -16,3 +16,15 @@ Format d'une entrée :
 ```
 
 <!-- entrées -->
+
+## 2026-12-23 — Premier prototype : calico.html (Claude)
+
+- Fait : une page unique qui transforme une photo en suite de coups de pinceau (peinture ou croquis), à suivre trait
+  par trait, en traits unis ou avec relief. Aucune table, aucune route : la photo reste dans le navigateur.
+- Décision : un seul fichier HTML autonome, hors des règles de STACK.md (JS et CSS dans la page, plus de 400 lignes),
+  à la demande de l'auteur du projet, pour juger l'algorithme avant toute architecture.
+- Décision : le trait remplace le polygone. Chaque trait est cherché au hasard puis amélioré par petites mutations ;
+  on garde celui qui enlève le plus d'erreur, pondérée par l'importance du sujet. Pas de descente de gradient ni d'IA.
+- Photos d'exemple : café et chat en CC0, pagode en CC BY 2.0 (crédit affiché). Police Bricolage Grotesque, OFL.
+- Question ouverte : le rendu est-il recopiable par un débutant ? À essayer avec de vrais pinceaux.
+
