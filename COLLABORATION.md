@@ -17,6 +17,15 @@ Format d'une entrée :
 
 <!-- entrées -->
 
+## 2026-12-23 — Aplats transparents, fond peint sous le sujet (Claude)
+
+- Fait : en plus des traits, des aplats (taches rondes à 8 points, trois transparences). Deux réglages : part d'aplats
+  et transparence. 8 couleurs par défaut au lieu de 10.
+- Décision : sous le sujet, l'erreur du fond compte pour zéro, et une forme tourmentée est pénalisée. Le fond reste
+  donc simple et passe sous le sujet. De même, les masses du sujet ignorent les détails posés ensuite.
+- Décision : l'écart de clarté ajouté autour du sujet est réduit, il dessinait un halo.
+- À savoir : le moteur s'arrête quand plus aucune touche n'améliore l'image ; le total peut être sous le maximum choisi.
+
 ## 2026-12-23 — Premier prototype : calico.html (Claude)
 
 - Fait : une page unique qui transforme une photo en suite de coups de pinceau (peinture ou croquis), à suivre trait
