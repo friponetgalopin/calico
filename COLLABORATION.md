@@ -31,6 +31,8 @@ Format d'une entrée :
 - Écarté : resserrer la palette une seconde fois pendant le découpage, sans aucun effet sur neuf images.
 - Mesuré sur pommes, renard, baskets, trois à la fois. Détail 50 : 30 à 50 traits à 4 couleurs, 40 à 56 à 8 (77 à 113
   avant), 57 à 72 à 16. Curseurs au maximum : 591 à 1207 traits au lieu de 1812 à 2942.
+- Vérifié ensuite sur la photo du retour (chat tigré, gilet rose), 12 couleurs : trois marrons sombres deviennent deux,
+  un rose sombre et un bleu franc apparaissent.
 - Prix à payer : 5 à 12 s de calcul au détail 50 (3 à 7 avant), 52 à 62 s au maximum (32 à 36 avant).
 
 ## 2026-12-23 — Peinture : c'est le trait qui fait la forme (Claude)

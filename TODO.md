@@ -17,7 +17,7 @@ Cocher quand c'est fait **et** en ligne. Dans chaque rubrique, du plus urgent au
 
 - [ ] [M] Mieux deviner le sujet quand il a la couleur du fond — l'oie grise sur chemin gris demande le lasso (prototype)
 - [ ] [M] Garder l'arrondi des pommes avec peu de couleurs — le haut s'aplatit à 4 couleurs (prototype)
-- [ ] [XS] Vérifier la palette sur la photo aux deux marrons très foncés — photo pas reçue, et l'imitation ne reproduisait pas le défaut (retour d'usage)
+- [x] [XS] Vérifier la palette sur la photo aux marrons très foncés — à 12 couleurs, un rose sombre remplace un marron (retour d'usage)
 - [ ] [S] Raccourcir le calcul de la peinture au maximum des curseurs — environ une minute (prototype)
 - [ ] [S] Mieux dessiner les yeux du renard — taches irrégulières au lieu de deux points (prototype)
 - [ ] [XS] Refaire l'image d'accueil avec la nouvelle méthode (prototype)
