@@ -17,6 +17,22 @@ Format d'une entrée :
 
 <!-- entrées -->
 
+## 2026-12-24 — Relire le tableau fini, et une palette plus variée (Claude)
+
+- Retour d'usage : des traits sont recouverts en entier par les suivants, des traits voisins devraient n'en faire qu'un,
+  et la palette contient deux marrons presque noirs là où un rose sombre aurait mieux servi.
+- Décision : une fois tout posé, on relit le tableau en comptant, point par point, ce qui se voit encore. Un trait dont le
+  retrait ne change presque rien s'en va. Deux traits proches de même couleur sont refaits en un seul si l'image y perd
+  peu, et jamais plus du quart de ce que ces deux traits apportaient. Une couleur sans trait sort de la palette.
+- Décision : on compte ce qu'un trait apporte, presque sans déduire ses débordements. Sinon une patte du renard sautait.
+- Palette : elle était déjà en OKLab. Désormais, on part de 32 à 160 nuances et on marie les deux plus proches jusqu'au
+  nombre voulu. La surface compte peu, la teinte beaucoup, et les écarts entre presque-noirs sont réduits (courbe « toe »
+  d'Ottosson).
+- Écarté : resserrer la palette une seconde fois pendant le découpage, sans aucun effet sur neuf images.
+- Mesuré sur pommes, renard, baskets, trois à la fois. Détail 50 : 30 à 50 traits à 4 couleurs, 40 à 56 à 8 (77 à 113
+  avant), 57 à 72 à 16. Curseurs au maximum : 591 à 1207 traits au lieu de 1812 à 2942.
+- Prix à payer : 5 à 12 s de calcul au détail 50 (3 à 7 avant), 52 à 62 s au maximum (32 à 36 avant).
+
 ## 2026-12-23 — Peinture : c'est le trait qui fait la forme (Claude)
 
 - Retour d'usage : les zones ressemblaient à « des ovales avec des motifs dedans ».

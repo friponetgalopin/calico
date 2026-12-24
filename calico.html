@@ -971,7 +971,33 @@ function moteur(port) {
   // 2. L'ordre des couleurs est celui qui réduit l'erreur le plus vite ; chaque couleur ne sert qu'une fois. Une couche
   //    peut déborder sur ce qui sera repeint plus tard, jamais sur ce qui est fini.
   // 3. Chaque zone devient un trait ou un zigzag, qui a sa propre forme : il s'approche de la zone sans la recopier.
-  const SUIVRE = 4, PASSE = 0.01, TEINTE = 1.8, dist2 = (a, b) => (a[0] - b[0]) ** 2 + TEINTE * ((a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
+  const SUIVRE = 4, PASSE = 0.01, SEUIL = 0.25, FUSION = 1.2, PART = 0.25, TEINTE = 1.8, SURFACE = 0.35, VIVE = 3.5, dist2 = (a, b) => (pied(a[0]) - pied(b[0])) ** 2 + TEINTE * ((a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
+
+  // OKLab écarte trop les couleurs presque noires : on resserre les sombres (courbe « toe » d'Ottosson, faite pour OKLab)
+  const pied = (x) => 0.5 * (1.170873786 * x - 0.206 + Math.sqrt((1.170873786 * x - 0.206) ** 2 + 0.140504854 * x));
+  const leve = (x) => (x * x + 0.206 * x) / (1.170873786 * (x + 0.03));
+
+  // La palette : d'abord bien plus de couleurs qu'il n'en faut, puis on marie les deux qui se ressemblent le plus, jusqu'à K.
+  // La surface compte peu, la teinte beaucoup : deux marrons presque noirs se marient avant qu'un petit rose sombre disparaisse.
+  function choisirPalette(cible, ids, p, K) {
+    const te = Math.sqrt(VIVE), V = cible.map((v, i) => (i % 3 ? v * te : pied(v))), S = new Float64Array(Math.min(160, 24 + 4 * K));
+    const loin = (a, o, b) => (a[o] - b[0]) ** 2 + (a[o + 1] - b[1]) ** 2 + (a[o + 2] - b[2]) ** 2, G = regrouper(V, ids, p, S.length, 6);
+    let total = 0;
+    ids.forEach((i, j) => {
+      let b = 0, e = Infinity;
+      for (let k = 0; k < G.length; k++) { const v = loin(V, 3 * i, G[k]); if (v < e) { e = v; b = k; } }
+      S[b] += p[j]; total += p[j];
+    });
+    let L = G.map((c, k) => ({ c, s: S[k] })).filter((t) => t.s > 0.0005 * total);
+    while (L.length > K) {
+      let m = Infinity, a, b;
+      L.forEach((x, i) => { for (const y of L.slice(i + 1)) { const e = loin(x.c, 0, y.c) * Math.min(x.s, y.s) ** SURFACE; if (e < m) { m = e; a = x; b = y; } } });
+      // Le mélange garde la teinte de la plus vive des deux
+      const vif = (t) => t.s * (1 + 6 * Math.hypot(t.c[1], t.c[2])), x = vif(a) / (vif(a) + vif(b));
+      L = [...L.filter((t) => t !== a && t !== b), { s: a.s + b.s, c: a.c.map((v, i) => x * v + (1 - x) * b.c[i]) }];
+    }
+    return L.map(({ c }) => [leve(c[0]), c[1] / te, c[2] / te]);
+  }
 
   // Distance de chaque point au bord de sa zone ; le bord de la toile n'en est pas un
   function profondeur(m, w, h) {
@@ -1010,9 +1036,9 @@ function moteur(port) {
 
   // Couleurs et zones, estimées ensemble : chaque point prend la couleur la plus proche, avec l'avis de ses voisins
   async function decouper(cible, dedans, poids, w, h, K, amin, ech, avancer) {
-    const N = w * h, te = 1.35, ids = [], p = [];
+    const N = w * h, clarte = Float32Array.from({ length: N }, (_, i) => pied(cible[3 * i])), ids = [], p = [];
     for (let i = 0; i < N; i += 5) { ids.push(i); p.push(poids[i]); }
-    let pal = regrouper(cible.map((v, i) => (i % 3 ? v * te : v)), ids, p, K, 20).map((c) => [c[0], c[1] / te, c[2] / te]);
+    let pal = choisirPalette(cible, ids, p, K);
     let lab = new Uint8Array(N);
     const petit = Math.min(w, h), r = Math.max(1, Math.round(0.006 * ech * petit));
     const tours = K > 20 ? 4 : 6;
@@ -1020,9 +1046,9 @@ function moteur(port) {
       if (!await avancer(0.05 + 0.3 * t / tours)) return null;
       const best = new Float32Array(N).fill(Infinity), neuf = new Uint8Array(N);
       for (let c = 0; c < pal.length; c++) {
-        const V = t ? flou(Float32Array.from(lab, (v) => (v === c ? 1 : 0)), w, h, r, 2) : null;
+        const cl = pied(pal[c][0]), V = t ? flou(Float32Array.from(lab, (v) => (v === c ? 1 : 0)), w, h, r, 2) : null;
         for (let i = 0; i < N; i++) {
-          const v = (cible[3 * i] - pal[c][0]) ** 2 + TEINTE * ((cible[3 * i + 1] - pal[c][1]) ** 2 + (cible[3 * i + 2] - pal[c][2]) ** 2) + (t ? (0.03 - 0.018 * dedans[i]) * (1 - V[i]) : 0);
+          const v = (clarte[i] - cl) ** 2 + TEINTE * ((cible[3 * i + 1] - pal[c][1]) ** 2 + (cible[3 * i + 2] - pal[c][2]) ** 2) + (t ? (0.03 - 0.018 * dedans[i]) * (1 - V[i]) : 0);
           if (v < best[i]) { best[i] = v; neuf[i] = c; }
         }
       }
@@ -1169,6 +1195,103 @@ function moteur(port) {
     });
     X.forEach((l, y) => { l.sort((a, b) => a - b); for (let i = 0; i + 1 < l.length; i += 2) for (let x = Math.max(0, Math.ceil(l[i] - 0.5)); x < w && x + 0.5 <= l[i + 1]; x++) M[y * w + x] = 1; });
     return M;
+  }
+
+  // 4. On relit le tableau fini : seul compte ce qui se voit encore. Un trait recouvert par la suite, ou presque, est retiré ;
+  // deux traits voisins de même couleur n'en font plus qu'un si le tableau n'y perd presque rien.
+  async function relire(T, q, avancer) {
+    const { w, h, but, D, ordre, amin, wmin, wmax, dir, alea, sujet } = q, N = w * h, K = ordre.length, epais = Array.from({ length: K }, () => new Uint16Array(N)), haut = new Int8Array(N).fill(-1);
+    const faute = (i, r) => (r < 0 ? 0.6 : D[ordre[r]][but[i]]) * sujet[i];
+    // Pose (+1) ou retire (-1) un trait, et dit de combien l'erreur du tableau change
+    let perdu = 0;      // la même chose, sans compter à plein ce qui s'améliore : un trait qui déborde peut quand même tenir une patte
+    const poser = (t, sens) => {
+      const E = epais[t.r];
+      let d = 0;
+      perdu = 0;
+      for (const i of t.px) {
+        E[i] += sens;
+        let r = haut[i];
+        if (sens > 0) { if (t.r <= r) continue; r = t.r; } else { if (r !== t.r || E[i]) continue; while (r >= 0 && !epais[r][i]) r--; }
+        const f = faute(i, r) - faute(i, haut[i]);
+        d += f;
+        perdu += f > 0 ? f : 0.2 * f;
+        haut[i] = r;
+      }
+      return d;
+    };
+    let id = 0;
+    const cle = (a, b) => (a.id < b.id ? a.id + "-" + b.id : b.id + "-" + a.id);
+    const fiche = (t, r) => {
+      const X = t.pts.filter((_, i) => !(i & 1)), Y = t.pts.filter((_, i) => i & 1);
+      return Object.assign(t, { r, id: ++id, px: Int32Array.from(couvrir([t], t.l, w, h)), b: [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)] });
+    };
+    for (const t of T) poser(fiche(t, t.r), 1);
+    const vaut = 0.6 * Math.min(amin, 0.0003 * N);
+    // Le dessous part en premier : ce qu'il montrait était déjà caché
+    const retirer = (S) => S.filter((t) => { poser(t, -1); if (perdu <= SEUIL * vaut) return false; poser(t, 1); return true; });
+    T = retirer(T);
+    for (let r = 0; r < K; r++) {
+      if (!await avancer(r / K, T)) return null;
+      let S = T.filter((t) => t.r === r);
+      const vues = new Set();      // paires déjà essayées
+      for (let encore = true; encore;) {
+        encore = false;
+        // Les paires les plus proches d'abord
+        const paires = [];
+        S.forEach((a, i) => { for (const b of S.slice(i + 1)) if (!vues.has(cle(a, b))) { const pres = (a.l + b.l) / 2, e = eloignement(a, b, pres + 0.8 * Math.max(a.l, b.l)) - pres; if (e < 0.8 * Math.max(a.l, b.l)) paires.push([e, a, b]); } });
+        const pris = new Set();
+        for (const [, a, b] of paires.sort((x, y) => x[0] - y[0])) {
+          if (pris.has(a) || pris.has(b)) continue;
+          vues.add(cle(a, b));
+          const avant = poser(a, -1) + poser(b, -1);
+          let m = null;
+          for (const t of reunir(a, b, { w, h, dir, alea, wmin, wmax })) {
+            fiche(t, r);
+            const d = avant + poser(t, 1); poser(t, -1);
+            // Un geste de plus n'est pas gratuit, un aller-retour de plus non plus
+            const prix = d + 0.1 * vaut * (t.n - a.n - b.n);
+            if (d < Math.min(FUSION * vaut, PART * avant) && (!m || prix < m.prix)) m = { t, prix };
+          }
+          if (m) { poser(m.t, 1); pris.add(a); pris.add(b); S = S.filter((t) => t !== a && t !== b); S.push(m.t); encore = true; } else { poser(a, 1); poser(b, 1); }
+        }
+      }
+      T = [...T.filter((t) => t.r !== r), ...S];
+    }
+    return retirer(T.sort((a, b) => a.r - b.r || b.px.length - a.px.length));
+  }
+
+  // Distance entre deux traits, d'un milieu de pinceau à l'autre
+  function eloignement(a, b, assez) {
+    let m = Infinity;
+    if (Math.max(a.b[0] - b.b[2], b.b[0] - a.b[2], a.b[1] - b.b[3], b.b[1] - a.b[3]) > assez) return m;
+    for (let i = 0; i < a.pts.length; i += 2) for (let j = 0; j < b.pts.length; j += 2) { const d = (a.pts[i] - b.pts[j]) ** 2 + (a.pts[i + 1] - b.pts[j + 1]) ** 2; if (d < m) m = d; }
+    return Math.sqrt(m);
+  }
+
+  // Les façons de faire un seul geste de deux : le refaire d'un coup sur la surface des deux, ou enchaîner l'un après l'autre
+  function reunir(a, b, { w, h, dir, alea, wmin, wmax }) {
+    const L = [], grand = Math.max(a.l, b.l), na = a.px.length, nb = b.px.length;
+    // Refaire tout un fond pour y glisser une petite touche ne marche presque jamais, et c'est long
+    if (na + nb > 3 && na + nb < 0.2 * w * h && Math.max(na, nb) < 15 * Math.min(na, nb)) {
+      const Z = [...new Set([...a.px, ...b.px])];
+      for (const g of traitsAppuyes(Z, w, h, dir, wmax)) L.push({ ...g.gestes[0], l: g.l });
+      for (const f of [1.3, 1, 0.75]) { const l = borne(f * grand, wmin, wmax), z = zigzag(Z, l, dir, w, h, alea); if (z.length === 1) L.push({ ...z[0], l }); }
+    }
+    if (grand > 1.8 * Math.min(a.l, b.l)) return L;
+    const chemin = (t, envers) => { const P = []; for (let i = 0; i < t.pts.length; i += 2) P.push([t.pts[i], t.pts[i + 1], (t.v ? t.v[i / 2] : 1) * t.l / grand]); return envers ? P.reverse() : P; };
+    const pente = (p, q) => { const x = q[0] - p[0], y = q[1] - p[1], n = Math.hypot(x, y) || 1; return [x / n, y / n]; }, cos = (u, v) => u[0] * v[0] + u[1] * v[1];
+    for (const [x, y] of [[a, b], [b, a]]) for (const ex of [false, true]) for (const ey of [false, true]) {
+      const A = chemin(x, ex), B = chemin(y, ey), p = A[A.length - 1], s = B[0], long = Math.hypot(p[0] - s[0], p[1] - s[1]);
+      if (long > 2.2 * grand) continue;
+      const u = pente(A[Math.max(0, A.length - 3)], p), v = pente(s, B[Math.min(B.length - 1, 2)]), c = pente(p, s);
+      // Le poignet tourne, il ne revient pas en arrière sur place
+      if (long > 0.3 * grand ? cos(u, c) < -0.3 || cos(c, v) < -0.3 : cos(u, v) < 0) continue;
+      let P = [...A, ...B];
+      const k = A.length;
+      for (let t = 0; t < 2; t++) P = P.flatMap((z, i) => (i && i < P.length - 1 && Math.abs(i / P.length - k / (A.length + B.length)) * P.length < 2 + 2 * t ? [P[i - 1].map((o, j) => 0.25 * o + 0.75 * z[j]), P[i + 1].map((o, j) => 0.25 * o + 0.75 * z[j])] : [z]));
+      L.push({ pts: P.flatMap((z) => [z[0], z[1]]), v: P.map((z) => z[2]), l: grand, n: x.n + y.n - (cos(u, v) > 0.5 ? 1 : 0), s: x.px.length > y.px.length ? x.s : y.s });
+    }
+    return L;
   }
 
   // Une zone n'est qu'une cible : c'est le trait qui fait la forme. On essaie plusieurs vrais gestes (un trait plus ou moins
@@ -1375,21 +1498,28 @@ function moteur(port) {
     const zones = await decouper(cible, dedans, poids, w, h, o.couleurs, amin, ech, avancer);
     if (!zones) return;
     const { lab, pal } = zones, ordre = ordonner(pal, lab, poids, dedans);
-    const C = couches(lab, pal, ordre, w, h, amin, ech), dir = directions(photo, w, h, 0.03 * petit), prgb = pal.map(labVersRgb), traits = [];
+    const C = couches(lab, pal, ordre, w, h, amin, ech), dir = directions(photo, w, h, 0.03 * petit), prgb = pal.map(labVersRgb), couleurs = ordre.map((c) => prgb[c]);
+    let traits = [];
+    const montrer = (T) => T.map((g) => ({ pts: g.pts.map((v, i) => (i & 1 ? v / h : v / w)), v: g.v, l: g.l / w, c: g.r, a: 1, n: g.n, s: g.s, serie: g.r }));
     const vue = new Int8Array(N).fill(-1), rang = [], D = pal.map((a) => pal.map((b) => dist2(a, b)));
     ordre.forEach((c, r) => (rang[c] = r));
     const pose = { w, h, sujet: dedans.map((v) => 1 + 2 * v), epais: 0.011 * ech * petit, vue, but: lab, D, rang, dir, alea, amin, wmin: 0.007 * Math.sqrt(borne(ech, 0.3, 1)) * petit, wmax: 0.13 * Math.sqrt(borne(ech, 0.5, 3)) * petit };
     for (const [r, { c, M }] of C.entries()) {
       const L = [];
       peindreCouche(M, r, { ...pose, c, traits: L });
-      for (const g of L.sort((a, b) => b.aire - a.aire)) traits.push({ pts: g.pts.map((v, i) => (i & 1 ? v / h : v / w)), v: g.v, l: g.l / w, c: r, a: 1, n: g.n, s: g.s, serie: r });
-      if (!await avancer(0.4 + 0.6 * (r + 1) / C.length, traits.slice(), ordre.map((c) => prgb[c]))) return;
+      traits.push(...L.map((g) => ({ ...g, r })));
+      if (!await avancer(0.4 + 0.4 * (r + 1) / C.length, montrer(traits), couleurs)) return;
     }
+    traits = await relire(traits, { ...pose, ordre }, (f, T) => avancer(0.8 + 0.2 * f, montrer(T), couleurs));
+    if (!traits) return;
+    // Une couleur dont il ne reste aucun trait n'est pas à préparer
+    const reste = ordre.map((_, r) => r).filter((r) => traits.some((t) => t.r === r));
+    traits = montrer(traits.map((t) => ({ ...t, r: reste.indexOf(t.r) })));
     const ids = Array.from({ length: Math.ceil(m.w * m.h / 3) }, (_, i) => 3 * i), c4 = regrouper(bas, ids, ids.map(() => 1), 4, 16), pres = (x) => c4.reduce((b, c, i) => (dist2(x, c) < dist2(x, c4[b]) ? i : b), 0);
     const fam = Uint8Array.from({ length: m.w * m.h }, (_, i) => pres(bas.subarray(3 * i, 3 * i + 3))), fp = pal.map(pres);
     let pareil = 0;
     for (let i = 0; i < fam.length; i++) if (fp[lab[2 * ((i / m.w) | 0) * w + 2 * (i % m.w)]] === fam[i]) pareil++;
-    port.postMessage({ type: "fini", id: m.id, trouve, nFond: 0, palette: ordre.map((c) => prgb[c]), traits, reduit: { w: m.w, h: m.h, fam, centres: c4, rvb: c4.map(labVersRgb), pareil: pareil / fam.length } });
+    port.postMessage({ type: "fini", id: m.id, trouve, nFond: 0, palette: reste.map((r) => couleurs[r]), traits, reduit: { w: m.w, h: m.h, fam, centres: c4, rvb: c4.map(labVersRgb), pareil: pareil / fam.length } });
   }
 
   // ---------- Relief : poils, charge du pinceau, épaisseur, lumière ----------

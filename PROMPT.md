@@ -21,6 +21,8 @@ croquis, et surtout une peinture d'esprit impressionniste. Le gros du travail es
 1. **Des polygones, sans penser au pinceau.** Réduis la photo à K couleurs et découpe-la en zones polygonales simples.
    L'exactitude de la forme n'est pas importante. Une petite zone qui tranche fort (une bande noire sur une basket
    blanche) passe avant une grande nuance que personne ne voit (vert clair sur vert foncé).
+   Choisis les K couleurs en OKLab et évite celles qui se ressemblent : un rose sombre vaut mieux qu'un deuxième marron
+   presque noir.
 2. **Une suite de couleurs.** D'abord une couleur de fond sur toute la toile, puis les autres, dans l'ordre qui réduit
    l'erreur le plus vite. Chaque couleur ne sert qu'une fois. Une couche peut passer sous ce qui sera peint plus tard :
    le ciel et l'herbe se peignent sans laisser la place de l'oie. Une couleur peut très bien n'avoir que des traits
@@ -35,7 +37,8 @@ croquis, et surtout une peinture d'esprit impressionniste. Le gros du travail es
 - Les touches d'une même couleur se suivent, et se rejoignent quand c'est possible.
 - La forme est libre et l'épaisseur peut varier, comme un pinceau pris de côté.
 - L'épaisseur dépend de la zone. Ne force pas le pinceau à rétrécir au fil des touches.
-- Pas de touche qui ne change rien, comme du bleu sur du bleu.
+- Pas de touche qui ne change rien, comme du bleu sur du bleu. À la fin, retire les traits que les suivants recouvrent,
+  et réunis en un seul geste les traits proches de même couleur.
 - Pas de petits traits qui corrigent le bord d'un gros, ni plusieurs traits de même taille au même endroit.
 - Si tu utilises la transparence : trois niveaux fixes, pas plus.
 
